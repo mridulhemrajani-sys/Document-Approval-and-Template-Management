@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 
@@ -12,11 +12,10 @@ import {
 } from "@/components/ui/card";
 
 import DynamicDocumentForm from "@/components/document/DynamicDocumentForm";
-import {
-  getDocument,
-  updateDocument,
-} from "@/services/document";
-import { getTemplateVersionById } from "@/services/templates";
+import { useDocument, useUpdateDocument } from "@/hooks/useDocuments";
+import { useTemplateVersion } from "@/hooks/useTemplates";
+
+const EDITABLE_STATUSES = ["draft", "changes_requested"];
 
 function normalizeStatus(status) {
   return String(status ?? "")
@@ -29,53 +28,60 @@ export default function EditDocument() {
   const { documentId } = useParams();
   const navigate = useNavigate();
 
-  const [document, setDocument] = useState(null);
-  const [templateVersion, setTemplateVersion] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  // The form only reads its initial values once, so while the user is typing we must
+  // never swap the page out for a loader. Background refetches are therefore turned off here.
+  const documentQuery = useDocument(documentId, {
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const document = documentQuery.data ?? null;
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const notEditable =
+    document !== null &&
+    !EDITABLE_STATUSES.includes(normalizeStatus(document.status));
 
-    try {
-      const currentDocument = await getDocument(documentId);
+  // Use the exact template version associated with this document.
+  const templateQuery = useTemplateVersion(
+    notEditable ? undefined : document?.template_version_id,
+    { refetchOnWindowFocus: false, refetchOnReconnect: false }
+  );
+  const templateVersion = templateQuery.data ?? null;
 
-      const status = normalizeStatus(currentDocument.status);
+  const updateMutation = useUpdateDocument(documentId);
+  const saving = updateMutation.isPending;
 
-      if (!["draft", "changes_requested"].includes(status)) {
-        throw new Error(
-          "This document can no longer be edited in its current status."
-        );
-      }
+  const [actionError, setActionError] = useState("");
 
-      // Use the exact template version associated with this document.
-      const version = await getTemplateVersionById(
-        currentDocument.template_version_id
-      );
+  const loadError = notEditable
+    ? "This document can no longer be edited in its current status."
+    : documentQuery.error
+      ? documentQuery.error.message || "Unable to load the document for editing."
+      : templateQuery.error
+        ? templateQuery.error.message || "Unable to load the document for editing."
+        : "";
 
-      setDocument(currentDocument);
-      setTemplateVersion(version);
-    } catch (err) {
-      setError(
-        err.message || "Unable to load the document for editing."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [documentId]);
+  // If a cached copy of the document was shown first, wait for the fresh copy before
+  // mounting the form, so it never starts from stale values. Once a save is underway the
+  // page must stay put while the caches refresh.
+  const waitingForFreshDocument =
+    documentQuery.isFetching && !updateMutation.isPending && !updateMutation.isSuccess;
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const loading =
+    !loadError &&
+    (documentQuery.isPending ||
+      templateQuery.isPending ||
+      waitingForFreshDocument);
+
+  function handleRetry() {
+    if (documentQuery.error || notEditable) documentQuery.refetch();
+    if (templateQuery.error) templateQuery.refetch();
+  }
 
   async function handleSave(payload) {
-    setSaving(true);
-    setError("");
+    setActionError("");
 
     try {
-      await updateDocument(documentId, payload);
+      await updateMutation.mutateAsync(payload);
 
       navigate(`/author/documents/${documentId}`, {
         state: {
@@ -83,10 +89,8 @@ export default function EditDocument() {
         },
       });
     } catch (err) {
-      setError(err.message || "Unable to save your changes.");
+      setActionError(err.message || "Unable to save your changes.");
       throw err;
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -99,7 +103,7 @@ export default function EditDocument() {
     );
   }
 
-  if (error && (!document || !templateVersion)) {
+  if (loadError || !document || !templateVersion) {
     return (
       <div className="mx-auto max-w-3xl space-y-4">
         <Button
@@ -114,10 +118,10 @@ export default function EditDocument() {
           role="alert"
           className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
         >
-          {error}
+          {loadError || "Unable to load the document for editing."}
         </p>
 
-        <Button variant="outline" onClick={loadData}>
+        <Button variant="outline" onClick={handleRetry}>
           Try again
         </Button>
       </div>
@@ -146,12 +150,12 @@ export default function EditDocument() {
         </CardHeader>
 
         <CardContent>
-          {error && (
+          {actionError && (
             <p
               role="alert"
               className="mb-4 text-sm text-destructive"
             >
-              {error}
+              {actionError}
             </p>
           )}
 

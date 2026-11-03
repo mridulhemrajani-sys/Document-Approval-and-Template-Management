@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createTemplate } from "@/services/templates";
+import { useCreateTemplate } from "@/hooks/useTemplates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,11 +71,12 @@ function validateFields(fields) {
 
 export default function CreateTemplate() {
   const navigate = useNavigate();
+  const createMutation = useCreateTemplate();
+  const submitting = createMutation.isPending;
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [fields, setFields] = useState([createEmptyField()]);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   function updateField(index, key, value) {
@@ -136,17 +137,13 @@ export default function CreateTemplate() {
       })),
     };
 
-    setSubmitting(true);
-
     try {
-      await createTemplate(payload);
+      await createMutation.mutateAsync(payload);
       navigate("/admin/templates", {
         state: { successMessage: "Template created successfully." },
       });
     } catch (err) {
       setError(err.message || "Unable to create template.");
-    } finally {
-      setSubmitting(false);
     }
   }
 

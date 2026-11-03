@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { getTemplates } from "@/services/templates";
+import { useTemplates } from "@/hooks/useTemplates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,29 +21,18 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Plus, History, Search, FileText } from "lucide-react";
 
+const EMPTY = [];
+
 export default function AdminTemplates() {
-  const [templates, setTemplates] = useState([]);
+  const templatesQuery = useTemplates();
+  const templates = templatesQuery.data ?? EMPTY;
+
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  async function loadTemplates() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await getTemplates();
-      setTemplates(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message || "Unable to load templates.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadTemplates();
-  }, []);
+  const loading = templatesQuery.isPending;
+  const error = templatesQuery.error
+    ? templatesQuery.error.message || "Unable to load templates."
+    : "";
 
   const filteredTemplates = templates.filter((template) => {
     const query = search.toLowerCase();
@@ -121,7 +110,11 @@ export default function AdminTemplates() {
           ) : error ? (
             <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-destructive">{error}</p>
-              <Button variant="outline" onClick={loadTemplates}>
+              <Button
+                variant="outline"
+                onClick={() => templatesQuery.refetch()}
+                disabled={templatesQuery.isFetching}
+              >
                 Try Again
               </Button>
             </div>

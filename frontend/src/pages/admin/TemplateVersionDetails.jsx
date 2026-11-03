@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  getTemplates,
-  getTemplateVersionById,
-} from "@/services/templates";
+  useTemplate,
+  useTemplateVersion,
+  useTemplateVersions,
+} from "@/hooks/useTemplates";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,99 +31,33 @@ import {
 export default function TemplateVersionDetails() {
   const { templateId, versionId } = useParams();
 
-  const [template, setTemplate] = useState(null);
-  const [version, setVersion] = useState(null);
-  const [latestVersionId, setLatestVersionId] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const templateQuery = useTemplate(templateId);
+  const versionQuery = useTemplateVersion(versionId);
+  // Only used for the "Latest" badge. If it fails, the page still works without it.
+  const versionsQuery = useTemplateVersions(templateId);
 
-  useEffect(() => {
-    let cancelled = false;
+  const template = templateQuery.data ?? null;
+  const version = versionQuery.data ?? null;
+  const latestVersionId = versionsQuery.data?.[0]?.id ?? null;
 
-    async function loadData() {
-      setLoading(true);
-      setError("");
+  const loading = templateQuery.isPending || versionQuery.isPending;
 
-      try {
-        const [templatesData, versionData] = await Promise.all([
-          getTemplates(),
-          getTemplateVersionById(versionId),
-        ]);
+  let error = "";
 
-        if (cancelled) return;
-
-        const selectedTemplate = templatesData.find(
-          (item) => String(item.id) === String(templateId)
-        );
-
-        if (!selectedTemplate) {
-          setError("Template not found or unavailable.");
-          return;
-        }
-
-        if (
-          String(versionData.template_id) !== String(templateId) ||
-          String(versionData.id) !== String(versionId)
-        ) {
-          setError("This version does not belong to the selected template.");
-          return;
-        }
-
-        setTemplate(selectedTemplate);
-        setVersion(versionData);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err.message || "Unable to load template version.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+  if (templateQuery.error || versionQuery.error) {
+    error =
+      (templateQuery.error ?? versionQuery.error).message ||
+      "Unable to load template version.";
+  } else if (!loading) {
+    if (!template) {
+      error = "Template not found or unavailable.";
+    } else if (
+      String(version.template_id) !== String(templateId) ||
+      String(version.id) !== String(versionId)
+    ) {
+      error = "This version does not belong to the selected template.";
     }
-
-    loadData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [templateId, versionId]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadLatestVersion() {
-      try {
-        const { getTemplateVersions } = await import(
-          "@/services/templates"
-        );
-
-        const versions = await getTemplateVersions(templateId);
-
-        if (cancelled) return;
-
-        const latest = Array.isArray(versions)
-          ? versions.reduce(
-              (highest, item) =>
-                !highest || item.version > highest.version
-                  ? item
-                  : highest,
-              null
-            )
-          : null;
-
-        setLatestVersionId(latest?.id ?? null);
-      } catch {
-        // Version details can still be displayed if history fails to load.
-      }
-    }
-
-    loadLatestVersion();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [templateId]);
+  }
 
   if (loading) {
     return (

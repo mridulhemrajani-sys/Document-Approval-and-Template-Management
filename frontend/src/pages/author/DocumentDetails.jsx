@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, FileText, Pencil, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDocument } from "@/services/document";
+import { useDocument } from "@/hooks/useDocuments";
 
 const STATUS_STYLES = {
   draft: "border-slate-500/30 bg-slate-500/10 text-slate-300",
@@ -46,28 +45,12 @@ export default function DocumentDetails() {
   const { documentId } = useParams();
   const navigate = useNavigate();
 
-  const [document, setDocument] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const loadDocument = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await getDocument(documentId);
-      setDocument(data);
-    } catch (err) {
-        console.log(documentId)
-      setError(err.message || "Unable to load this document.");
-    } finally {
-      setLoading(false);
-    }
-  }, [documentId]);
-
-  useEffect(() => {
-    loadDocument();
-  }, [loadDocument]);
+  const documentQuery = useDocument(documentId);
+  const document = documentQuery.data ?? null;
+  const loading = documentQuery.isPending;
+  const error = documentQuery.error
+    ? documentQuery.error.message || "Unable to load this document."
+    : "";
 
   if (loading) {
     return (
@@ -90,7 +73,11 @@ export default function DocumentDetails() {
           {error || "Document not found."}
         </div>
 
-        <Button variant="outline" onClick={loadDocument}>
+        <Button
+          variant="outline"
+          onClick={() => documentQuery.refetch()}
+          disabled={documentQuery.isFetching}
+        >
           Try again
         </Button>
       </div>

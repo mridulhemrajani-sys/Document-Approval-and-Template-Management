@@ -1,9 +1,5 @@
-import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  getTemplates,
-  getTemplateVersions,
-} from "@/services/templates";
+import { useTemplate, useTemplateVersions } from "@/hooks/useTemplates";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -30,65 +26,26 @@ import {
   Loader2,
 } from "lucide-react";
 
+const EMPTY = [];
+
 export default function TemplateVersions() {
   const { templateId } = useParams();
 
-  const [template, setTemplate] = useState(null);
-  const [versions, setVersions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const templateQuery = useTemplate(templateId);
+  const versionsQuery = useTemplateVersions(templateId);
 
-  useEffect(() => {
-    let cancelled = false;
+  const template = templateQuery.data ?? null;
+  // Already sorted newest-first by the hook.
+  const versions = versionsQuery.data ?? EMPTY;
 
-    async function loadData() {
-      setLoading(true);
-      setError("");
+  const loading = templateQuery.isPending || versionsQuery.isPending;
 
-      try {
-        const [templatesData, versionsData] = await Promise.all([
-          getTemplates(),
-          getTemplateVersions(templateId),
-        ]);
-
-        if (cancelled) return;
-
-        const selectedTemplate = templatesData.find(
-          (item) => String(item.id) === String(templateId)
-        );
-
-        setTemplate(selectedTemplate ?? null);
-
-        const sortedVersions = Array.isArray(versionsData)
-          ? [...versionsData].sort(
-              (a, b) => b.version - a.version
-            )
-          : [];
-
-        setVersions(sortedVersions);
-
-        if (!selectedTemplate) {
-          setError(
-            "Template details could not be found. It may be archived or unavailable."
-          );
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err.message || "Unable to load template versions.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [templateId]);
+  const queryError = templateQuery.error ?? versionsQuery.error;
+  const error = queryError
+    ? queryError.message || "Unable to load template versions."
+    : !loading && !template
+      ? "Template details could not be found. It may be archived or unavailable."
+      : "";
 
   const latestVersion = versions.length > 0 ? versions[0] : null;
 

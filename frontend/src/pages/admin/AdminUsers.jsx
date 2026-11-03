@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  getUsers,
-  getPendingUsers,
-  approveUser,
-  rejectUser,
-  updateUserRole,
-} from "@/services/users";
+  useUsers,
+  usePendingUsers,
+  useApproveUser,
+  useRejectUser,
+  useUpdateUserRole,
+} from "@/hooks/useAdminUsers";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,115 +84,106 @@ function RoleSelect({ value, onChange, disabled, className = "w-36" }) {
 }
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState([]);
-  const [pendingUsers, setPendingUsers] = useState([]);
-  const [roles, setRoles] = useState({});
+  // Server state now lives in TanStack Query.
+  const usersQuery = useUsers();
+  const pendingQuery = usePendingUsers();
+  const approveMutation = useApproveUser();
+  const rejectMutation = useRejectUser();
+  const roleMutation = useUpdateUserRole();
+
+  const users = usersQuery.data ?? [];
+  const pendingUsers = pendingQuery.data ?? [];
+
+  // Local UI state only.
+  // `roleOverrides` holds just the roles the admin picked in the pending table;
+  // everything else is derived from the requested role.
+  const [roleOverrides, setRoleOverrides] = useState({});
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [message, setMessage] = useState("");
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loading = usersQuery.isPending || pendingQuery.isPending;
+  const refreshing = usersQuery.isFetching || pendingQuery.isFetching;
+  const loadError = usersQuery.error || pendingQuery.error;
+  const error = actionError || (loadError ? loadError.message || "Failed to load users." : "");
 
-    try {
-      const [allUsers, pending] = await Promise.all([
-        getUsers(),
-        getPendingUsers(),
-      ]);
+  // Which row is currently being mutated (replaces the old busyId state).
+  const busyId = approveMutation.isPending
+    ? approveMutation.variables?.id
+    : rejectMutation.isPending
+      ? rejectMutation.variables
+      : roleMutation.isPending
+        ? roleMutation.variables?.id
+        : null;
 
-      setUsers(allUsers);
-      setPendingUsers(pending);
+  function getAssignedRole(user) {
+    return (
+      roleOverrides[user.id] ??
+      (ROLE_VALUES.includes(user.requested_role) ? user.requested_role : "author")
+    );
+  }
 
-      setRoles((previous) => {
-        const next = { ...previous };
+  function resetFeedback() {
+    setActionError("");
+    setMessage("");
+  }
 
-        for (const user of pending) {
-          next[user.id] ??= ROLE_VALUES.includes(user.requested_role)
-            ? user.requested_role
-            : "author";
-        }
-
-        return next;
-      });
-    } catch (err) {
-      setError(err.message || "Failed to load users.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
-
-  async function handleApprove(user) {
-    const role = roles[user.id];
+  function handleApprove(user) {
+    const role = getAssignedRole(user);
 
     if (!role) {
-      setError("Select a role before approving this user.");
+      setActionError("Select a role before approving this user.");
       return;
     }
 
-    setBusyId(user.id);
-    setError("");
-    setMessage("");
-
-    try {
-      await approveUser(user.id, role);
-      setMessage(`${user.name} has been approved as ${capitalize(role)}.`);
-      await loadUsers();
-    } catch (err) {
-      setError(err.message || "Could not approve this user.");
-    } finally {
-      setBusyId(null);
-    }
+    resetFeedback();
+    approveMutation.mutate(
+      { id: user.id, role },
+      {
+        onSuccess: () =>
+          setMessage(`${user.name} has been approved as ${capitalize(role)}.`),
+        onError: (err) =>
+          setActionError(err.message || "Could not approve this user."),
+      }
+    );
   }
 
-  async function handleReject(user) {
+  function handleReject(user) {
     if (!window.confirm(`Reject registration for ${user.name}?`)) {
       return;
     }
 
-    setBusyId(user.id);
-    setError("");
-    setMessage("");
-
-    try {
-      await rejectUser(user.id);
-      setMessage(`Registration for ${user.name} was rejected.`);
-      await loadUsers();
-    } catch (err) {
-      setError(err.message || "Could not reject this user.");
-    } finally {
-      setBusyId(null);
-    }
+    resetFeedback();
+    rejectMutation.mutate(user.id, {
+      onSuccess: () => setMessage(`Registration for ${user.name} was rejected.`),
+      onError: (err) =>
+        setActionError(err.message || "Could not reject this user."),
+    });
   }
 
-  async function handleRoleChange(user, role) {
+  function handleRoleChange(user, role) {
     if (user.role === role) return;
 
-    if (
-      !window.confirm(`Change ${user.name}'s role to ${capitalize(role)}?`)
-    ) {
+    if (!window.confirm(`Change ${user.name}'s role to ${capitalize(role)}?`)) {
       return;
     }
 
-    setBusyId(user.id);
-    setError("");
-    setMessage("");
+    resetFeedback();
+    roleMutation.mutate(
+      { id: user.id, role },
+      {
+        onSuccess: () =>
+          setMessage(`${user.name}'s role was updated to ${capitalize(role)}.`),
+        onError: (err) =>
+          setActionError(err.message || "Could not update the user's role."),
+      }
+    );
+  }
 
-    try {
-      await updateUserRole(user.id, role);
-      setMessage(`${user.name}'s role was updated to ${capitalize(role)}.`);
-      await loadUsers();
-    } catch (err) {
-      setError(err.message || "Could not update the user's role.");
-    } finally {
-      setBusyId(null);
-    }
+  function handleRefresh() {
+    resetFeedback();
+    usersQuery.refetch();
+    pendingQuery.refetch();
   }
 
   const query = search.trim().toLowerCase();
@@ -305,9 +296,9 @@ export default function AdminUsers() {
 
                       <TableCell>
                         <RoleSelect
-                          value={roles[user.id] || "author"}
+                          value={getAssignedRole(user)}
                           onChange={(role) =>
-                            setRoles((previous) => ({
+                            setRoleOverrides((previous) => ({
                               ...previous,
                               [user.id]: role,
                             }))
@@ -421,10 +412,10 @@ export default function AdminUsers() {
           <div className="mt-4 flex justify-end">
             <Button
               variant="outline"
-              onClick={loadUsers}
-              disabled={loading || busyId !== null}
+              onClick={handleRefresh}
+              disabled={refreshing || busyId != null}
             >
-              Refresh users
+              {refreshing ? "Refreshing..." : "Refresh users"}
             </Button>
           </div>
         </CardContent>

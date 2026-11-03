@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  getTemplates,
-  getLatestTemplate,
-  createTemplateVersion,
-} from "@/services/templates";
+  useTemplate,
+  useLatestTemplate,
+  useCreateTemplateVersion,
+} from "@/hooks/useTemplates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,74 +74,114 @@ function validateFields(fields) {
   return "";
 }
 
+function schemaToFields(currentVersion) {
+  const schema = Array.isArray(currentVersion?.fields_schema)
+    ? currentVersion.fields_schema
+    : [];
+
+  return schema.map((field) => ({
+    name: field.name ?? "",
+    label: field.label ?? "",
+    type: field.type ?? "string",
+    required: field.required === true,
+  }));
+}
+
+// Loads the template and its latest version, then hands them to the form below.
+// The form seeds its own state from them exactly once, so a later refetch can never
+// overwrite what the admin is typing.
 export default function CreateTemplateVersion() {
   const { templateId } = useParams();
   const navigate = useNavigate();
 
-  const [template, setTemplate] = useState(null);
-  const [currentVersion, setCurrentVersion] = useState(null);
-  const [fields, setFields] = useState([]);
+  const templateQuery = useTemplate(templateId);
+  const latestQuery = useLatestTemplate(templateId, {
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const createMutation = useCreateTemplateVersion(templateId);
+
+  const template = templateQuery.data ?? null;
+  const currentVersion = latestQuery.data ?? null;
+
+  const loadError = templateQuery.error
+    ? templateQuery.error.message || "Unable to load the latest template version."
+    : latestQuery.error
+      ? latestQuery.error.message || "Unable to load the latest template version."
+      : !templateQuery.isPending && !template
+        ? "Template not found or unavailable."
+        : "";
+
+  // Wait for a fresh copy of the latest version before showing the form, so it never
+  // starts from a cached copy that is out of date. Once a save is underway, stay put.
+  const waitingForFreshVersion =
+    latestQuery.isFetching &&
+    !createMutation.isPending &&
+    !createMutation.isSuccess;
+
+  const loading =
+    !loadError &&
+    (templateQuery.isPending || latestQuery.isPending || waitingForFreshVersion);
+
+  async function handleCreate(payload) {
+    await createMutation.mutateAsync(payload);
+
+    navigate(`/admin/templates/${templateId}/versions`, {
+      state: { successMessage: "New template version created successfully." },
+    });
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin" />
+        Loading template schema...
+      </div>
+    );
+  }
+
+  if (loadError || !template || !currentVersion) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Button variant="ghost" asChild>
+          <Link to="/admin/templates">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Templates
+          </Link>
+        </Button>
+
+        <Card>
+          <CardContent className="py-8 text-center">
+            <p className="text-sm text-destructive">
+              {loadError || "Unable to load the latest template version."}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <VersionForm
+      templateId={templateId}
+      template={template}
+      currentVersion={currentVersion}
+      submitting={createMutation.isPending}
+      onCreate={handleCreate}
+    />
+  );
+}
+
+function VersionForm({
+  templateId,
+  template,
+  currentVersion,
+  submitting,
+  onCreate,
+}) {
+  const [fields, setFields] = useState(() => schemaToFields(currentVersion));
   const [changeReason, setChangeReason] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadData() {
-      setLoading(true);
-      setError("");
-
-      try {
-        const [templatesData, latestData] = await Promise.all([
-          getTemplates(),
-          getLatestTemplate(templateId),
-        ]);
-
-        if (cancelled) return;
-
-        const selectedTemplate = templatesData.find(
-          (item) => String(item.id) === String(templateId)
-        );
-
-        if (!selectedTemplate) {
-          setError("Template not found or unavailable.");
-          return;
-        }
-
-        setTemplate(selectedTemplate);
-        setCurrentVersion(latestData);
-
-        const schema = Array.isArray(latestData.fields_schema)
-          ? latestData.fields_schema
-          : [];
-
-        setFields(
-          schema.map((field) => ({
-            name: field.name ?? "",
-            label: field.label ?? "",
-            type: field.type ?? "string",
-            required: field.required === true,
-          }))
-        );
-      } catch (err) {
-        if (!cancelled) {
-          setError(err.message || "Unable to load the latest template version.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [templateId]);
 
   function updateField(index, key, value) {
     setFields((currentFields) =>
@@ -170,11 +210,6 @@ export default function CreateTemplateVersion() {
     event.preventDefault();
     setError("");
 
-    if (!currentVersion) {
-      setError("The current template version could not be loaded.");
-      return;
-    }
-
     if (!changeReason.trim()) {
       setError("Please explain why you are creating this version.");
       return;
@@ -197,47 +232,11 @@ export default function CreateTemplateVersion() {
       })),
     };
 
-    setSubmitting(true);
-
     try {
-      await createTemplateVersion(templateId, payload);
-
-      navigate(`/admin/templates/${templateId}/versions`, {
-        state: { successMessage: "New template version created successfully." },
-      });
+      await onCreate(payload);
     } catch (err) {
       setError(err.message || "Unable to create a new template version.");
-    } finally {
-      setSubmitting(false);
     }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading template schema...
-      </div>
-    );
-  }
-
-  if (error && !template) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4">
-        <Button variant="ghost" asChild>
-          <Link to="/admin/templates">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Templates
-          </Link>
-        </Button>
-
-        <Card>
-          <CardContent className="py-8 text-center">
-            <p className="text-sm text-destructive">{error}</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
   }
 
   return (
@@ -412,7 +411,7 @@ export default function CreateTemplateVersion() {
           >
             {error}
           </div>
-          )}
+        )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="outline" type="button" asChild>

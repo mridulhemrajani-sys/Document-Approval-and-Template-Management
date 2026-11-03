@@ -1,11 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  getReviewDocument,
-  requestDocumentChanges,
-  approveDocument,
-  rejectDocument,
-} from "@/services/reviews";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useReviewDocument, useReviewDecision } from "@/hooks/useReviews";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -70,33 +65,23 @@ function formatValue(value) {
 
 export default function ReviewDocument() {
   const { documentId } = useParams();
-  const navigate = useNavigate();
 
-  const [document, setDocument] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [error, setError] = useState("");
+  const documentQuery = useReviewDocument(documentId);
+  const decisionMutation = useReviewDecision();
+
+  const document = documentQuery.data ?? null;
+  const loading = documentQuery.isPending;
+  const actionLoading = decisionMutation.isPending;
+
+  const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const loadDocument = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadError = documentQuery.error
+    ? documentQuery.error.message || "Unable to load this document."
+    : "";
+  const error = actionError || loadError;
 
-    try {
-      const data = await getReviewDocument(documentId);
-      setDocument(data);
-    } catch (err) {
-      setError(err.message || "Unable to load this document.");
-    } finally {
-      setLoading(false);
-    }
-  }, [documentId]);
-
-  useEffect(() => {
-    loadDocument();
-  }, [loadDocument]);
-
-  async function handleAction(action, successMessage) {
+  function handleAction(decision, successMessage) {
     if (actionLoading) return;
 
     const confirmed = window.confirm(
@@ -105,19 +90,17 @@ export default function ReviewDocument() {
 
     if (!confirmed) return;
 
-    setActionLoading(true);
-    setError("");
+    setActionError("");
     setSuccess("");
 
-    try {
-      await action(Number(documentId));
-      setSuccess(successMessage);
-      await loadDocument();
-    } catch (err) {
-      setError(err.message || "The review action failed.");
-    } finally {
-      setActionLoading(false);
-    }
+    decisionMutation.mutate(
+      { decision, id: Number(documentId) },
+      {
+        onSuccess: () => setSuccess(successMessage),
+        onError: (err) =>
+          setActionError(err.message || "The review action failed."),
+      }
+    );
   }
 
   if (loading) {
@@ -132,7 +115,11 @@ export default function ReviewDocument() {
     return (
       <div className="space-y-4">
         <p className="text-sm text-red-400">{error}</p>
-        <Button variant="outline" onClick={loadDocument}>
+        <Button
+          variant="outline"
+          onClick={() => documentQuery.refetch()}
+          disabled={documentQuery.isFetching}
+        >
           Try Again
         </Button>
         <Button variant="ghost" asChild>
@@ -244,7 +231,7 @@ export default function ReviewDocument() {
             <Button
               disabled={actionLoading}
               onClick={() =>
-                handleAction(approveDocument, "Document approved successfully.")
+                handleAction("approve", "Document approved successfully.")
               }
             >
               {actionLoading ? "Processing..." : "Approve"}
@@ -255,7 +242,7 @@ export default function ReviewDocument() {
               disabled={actionLoading}
               onClick={() =>
                 handleAction(
-                  requestDocumentChanges,
+                  "request_changes",
                   "Changes requested successfully."
                 )
               }
@@ -267,7 +254,7 @@ export default function ReviewDocument() {
               variant="destructive"
               disabled={actionLoading}
               onClick={() =>
-                handleAction(rejectDocument, "Document rejected successfully.")
+                handleAction("reject", "Document rejected successfully.")
               }
             >
               Reject

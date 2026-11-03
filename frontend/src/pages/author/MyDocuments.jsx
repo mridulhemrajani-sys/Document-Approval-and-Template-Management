@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Search,
@@ -19,10 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-import {
-  getMyDocuments,
-  submitDocument,
-} from "@/services/document";
+import { useMyDocuments, useSubmitDocument } from "@/hooks/useDocuments";
 
 const STATUS_STYLES = {
   draft: "border-slate-500/30 bg-slate-500/10 text-slate-300",
@@ -33,6 +30,9 @@ const STATUS_STYLES = {
   changes_requested:
     "border-orange-500/30 bg-orange-500/10 text-orange-400",
 };
+
+// Stable reference so the useMemo hooks below don't recompute while data is undefined.
+const EMPTY = [];
 
 function normalizeStatus(status) {
   return String(status ?? "")
@@ -67,44 +67,23 @@ export default function MyDocuments() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [documents, setDocuments] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const documentsQuery = useMyDocuments();
+  const submitMutation = useSubmitDocument();
+
+  const documents = documentsQuery.data ?? EMPTY;
+  const loading = documentsQuery.isPending;
+  // Spinner on the Refresh button only for background refetches, not the first load.
+  const refreshing = documentsQuery.isFetching && !loading;
+  const error = documentsQuery.error
+    ? documentsQuery.error.message || "Unable to load your documents."
+    : "";
+
+  const submittingId = submitMutation.isPending ? submitMutation.variables : null;
+
   const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [submittingId, setSubmittingId] = useState(null);
   const [success, setSuccess] = useState(location.state?.success ?? "");
-
-  const loadDocuments = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-
-    setError("");
-
-    try {
-      const data = await getMyDocuments();
-
-      if (!Array.isArray(data)) {
-        throw new Error("Unexpected response from the server.");
-      }
-
-      setDocuments(data);
-    } catch (err) {
-      setError(err.message || "Unable to load your documents.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadDocuments();
-  }, [loadDocuments]);
 
   const counts = useMemo(() => {
     const result = {
@@ -148,7 +127,7 @@ export default function MyDocuments() {
     });
   }, [documents, search, statusFilter]);
 
-  async function handleSubmitDocument(document) {
+  function handleSubmitDocument(document) {
     const status = normalizeStatus(document.status);
 
     if (!["draft", "changes_requested"].includes(status)) {
@@ -161,22 +140,15 @@ export default function MyDocuments() {
 
     if (!confirmed) return;
 
-    setSubmittingId(document.id);
     setActionError("");
     setSuccess("");
 
-    try {
-      await submitDocument(document.id);
-
-      setSuccess(`"${document.title}" was submitted successfully.`);
-      await loadDocuments(true);
-    } catch (err) {
-      setActionError(
-        err.message || "Unable to submit this document."
-      );
-    } finally {
-      setSubmittingId(null);
-    }
+    submitMutation.mutate(document.id, {
+      onSuccess: () =>
+        setSuccess(`"${document.title}" was submitted successfully.`),
+      onError: (err) =>
+        setActionError(err.message || "Unable to submit this document."),
+    });
   }
 
   function handleEditDocument(document) {
@@ -242,8 +214,8 @@ export default function MyDocuments() {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            onClick={() => loadDocuments(true)}
-            disabled={loading || refreshing}
+            onClick={() => documentsQuery.refetch()}
+            disabled={documentsQuery.isFetching}
           >
             <RefreshCw
               className={`mr-2 size-4 ${
@@ -286,7 +258,8 @@ export default function MyDocuments() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => loadDocuments()}
+            onClick={() => documentsQuery.refetch()}
+            disabled={documentsQuery.isFetching}
           >
             Try again
           </Button>

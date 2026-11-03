@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { getReviewQueue } from "@/services/reviews";
+import { useReviewQueue } from "@/hooks/useReviews";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,6 +18,9 @@ const STATUS_STYLES = {
   changes_requested:
     "bg-orange-500/10 text-orange-400 border-orange-500/20",
 };
+
+// Stable reference so useMemo below doesn't recompute while data is undefined.
+const EMPTY = [];
 
 function normalizeStatus(status) {
   return String(status ?? "").toLowerCase().split(".").pop();
@@ -40,29 +43,16 @@ function StatusBadge({ status }) {
 }
 
 export default function ReviewQueue() {
-  const [documents, setDocuments] = useState([]);
+  const queueQuery = useReviewQueue();
+  const documents = queueQuery.data ?? EMPTY;
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  const loadDocuments = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await getReviewQueue();
-      setDocuments(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message || "Unable to load the review queue.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadDocuments();
-  }, [loadDocuments]);
+  const loading = queueQuery.isPending;
+  const error = queueQuery.error
+    ? queueQuery.error.message || "Unable to load the review queue."
+    : "";
 
   const filteredDocuments = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -103,7 +93,8 @@ export default function ReviewQueue() {
             variant="outline"
             size="sm"
             className="ml-3"
-            onClick={loadDocuments}
+            onClick={() => queueQuery.refetch()}
+            disabled={queueQuery.isFetching}
           >
             Retry
           </Button>
@@ -146,10 +137,10 @@ export default function ReviewQueue() {
 
             <Button
               variant="outline"
-              onClick={loadDocuments}
-              disabled={loading}
+              onClick={() => queueQuery.refetch()}
+              disabled={queueQuery.isFetching}
             >
-              Refresh
+              {queueQuery.isFetching && !loading ? "Refreshing..." : "Refresh"}
             </Button>
           </div>
 
