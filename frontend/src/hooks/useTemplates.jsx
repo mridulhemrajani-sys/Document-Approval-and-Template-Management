@@ -21,11 +21,8 @@ async function fetchTemplates() {
   return Array.isArray(data) ? data : [];
 }
 
-export function useTemplates() {
-  return useQuery({
-    queryKey: templateKeys.list(),
-    queryFn: fetchTemplates,
-  });
+export function useTemplates(options = {}) {
+  return useQuery({ queryKey: templateKeys.list(), queryFn: fetchTemplates, ...options });
 }
 
 // The API has no "get one template" call, so this picks it out of the shared list.

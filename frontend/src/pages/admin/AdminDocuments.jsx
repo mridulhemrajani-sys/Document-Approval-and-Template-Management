@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { getSubmittedDocuments, assignDocument, getReviewers } from "@/services/admin";
+import { useState } from "react";
+import { useSubmittedDocuments, useReviewers, useAssignDocument } from "@/hooks/useAdminDocuments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,69 +10,57 @@ import {
 } from "@/components/ui/card";
 
 export default function AdminDocuments() {
-  const [documents, setDocuments] = useState([]);
-  const [reviewers, setReviewers] = useState([]);
   const [selectedReviewers, setSelectedReviewers] = useState({});
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [assigningId, setAssigningId] = useState(null);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const submittedQuery = useSubmittedDocuments();
+  const reviewersQuery = useReviewers();
+  const assignMutation = useAssignDocument();
 
-    try {
-      const [documentData, reviewerData] = await Promise.all([
-        getSubmittedDocuments(),
-        getReviewers(),
-      ]);
+  const documents = submittedQuery.data ?? [];
+  const reviewers = reviewersQuery.data ?? [];
+  const loading = submittedQuery.isPending || reviewersQuery.isPending;
+  const assigningId = assignMutation.isPending ? assignMutation.variables.documentId : null;
 
-      setDocuments(Array.isArray(documentData) ? documentData : []);
-      setReviewers(Array.isArray(reviewerData) ? reviewerData : []);
-    } catch (err) {
-      setError(err.message || "Unable to load assignment data.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadError =
+    submittedQuery.error?.message || reviewersQuery.error?.message || "";
+  const error = actionError || loadError;
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  function loadData() {
+    setActionError("");
+    setSuccess("");
+    submittedQuery.refetch();
+    reviewersQuery.refetch();
+  }
 
-  async function handleAssign(documentId) {
+  function handleAssign(documentId) {
     const reviewerId = selectedReviewers[documentId];
 
     if (!reviewerId) {
-      setError("Please select a reviewer before assigning.");
+      setActionError("Please select a reviewer before assigning.");
       return;
     }
 
-    setAssigningId(documentId);
-    setError("");
+    setActionError("");
     setSuccess("");
 
-    try {
-      await assignDocument(documentId, reviewerId);
-
-      setSuccess(`Document #${documentId} was assigned successfully.`);
-      setDocuments((current) =>
-        current.filter((document) => document.id !== documentId)
-      );
-      setSelectedReviewers((current) => {
-        const updated = { ...current };
-        delete updated[documentId];
-        return updated;
-      });
-    } catch (err) {
-      setError(err.message || "Unable to assign this document.");
-    } finally {
-      setAssigningId(null);
-    }
+    assignMutation.mutate(
+      { documentId, reviewerId },
+      {
+        onSuccess: () => {
+          setSuccess(`Document #${documentId} was assigned successfully.`);
+          setSelectedReviewers((current) => {
+            const updated = { ...current };
+            delete updated[documentId];
+            return updated;
+          });
+        },
+        onError: (err) => setActionError(err.message || "Unable to assign this document."),
+      },
+    );
   }
-
   const filteredDocuments = documents.filter((document) => {
     const query = search.trim().toLowerCase();
 
@@ -98,7 +86,7 @@ export default function AdminDocuments() {
         <Button
           variant="outline"
           onClick={loadData}
-          disabled={loading || assigningId !== null}
+          disabled={submittedQuery.isFetching || reviewersQuery.isFetching || assigningId !== null}
         >
           Refresh
         </Button>
@@ -155,6 +143,7 @@ export default function AdminDocuments() {
 
         <CardContent className="space-y-4">
           <Input
+            aria-label="Search by title or document ID or author ID"
             placeholder="Search by title, document ID, or author ID..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -216,7 +205,7 @@ export default function AdminDocuments() {
                               ...current,
                               [document.id]: event.target.value,
                             }));
-                            setError("");
+                            setActionError("");
                             setSuccess("");
                           }}
                           disabled={

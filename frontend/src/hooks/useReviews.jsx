@@ -5,6 +5,7 @@ import {
   requestDocumentChanges,
   approveDocument,
   rejectDocument,
+  downloadReviewDocument,
 } from "@/services/reviews";
 
 export const reviewKeys = {
@@ -13,13 +14,14 @@ export const reviewKeys = {
   document: (id) => [...reviewKeys.all, "document", String(id)],
 };
 
-export function useReviewQueue() {
+export function useReviewQueue(options = {}) {
   return useQuery({
     queryKey: reviewKeys.queue(),
     queryFn: async () => {
       const data = await getReviewQueue();
       return Array.isArray(data) ? data : [];
-    },
+    }, 
+    ...options,
   });
 }
 
@@ -43,7 +45,19 @@ export function useReviewDecision() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ decision, id }) => DECISIONS[decision](id),
+    mutationFn: ({ decision, id, comment }) => {
+      const decisionFunction = DECISIONS[decision];
+      if (!decisionFunction){
+        throw new Error("Invalid review decision");
+      }
+      return decisionFunction(id, comment?.trim() || null);
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: reviewKeys.all }),
+  });
+}
+
+export function useDownloadReviewDocument(){
+  return useMutation({
+    mutationFn: (documentId) => downloadReviewDocument(documentId)
   });
 }

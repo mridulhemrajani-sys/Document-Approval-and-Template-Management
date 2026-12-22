@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-import { Button } from "@/components/ui/button";
+import { useTemplates, useLatestTemplate } from "@/hooks/useTemplates";
+import { useCreateDocument } from "@/hooks/useDocuments";
+// import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,76 +19,52 @@ import {
 } from "@/components/ui/select";
 
 import DynamicDocumentForm from "@/components/document/DynamicDocumentForm";
-import { createDocument } from "@/services/document";
-import { getLatestTemplate, getTemplates } from "@/services/templates";
+// import { createDocument } from "@/services/document";
+// import { getLatestTemplate, getTemplates } from "@/services/templates";
 
 export default function CreateDocument() {
   const navigate = useNavigate();
-
-  const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [templateVersion, setTemplateVersion] = useState(null);
 
-  const [loadingTemplates, setLoadingTemplates] = useState(true);
-  const [loadingSchema, setLoadingSchema] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const templatesQuery = useTemplates();
+  // Focus refetching is off so a version change can't remount the form while someone is typing.
+  const latestQuery = useLatestTemplate(selectedTemplateId, { refetchOnWindowFocus: false });
+  const createMutation = useCreateDocument();
 
-  useEffect(() => {
-    async function loadTemplates() {
-      try {
-        setError("");
-        const data = await getTemplates();
-        setTemplates(data);
-      } catch (err) {
-        setError(err.message || "Unable to load templates.");
-      } finally {
-        setLoadingTemplates(false);
-      }
-    }
+  const templates = templatesQuery.data ?? [];
+  const templateVersion = selectedTemplateId ? latestQuery.data : null;
+  const loadingTemplates = templatesQuery.isPending;
+  const loadingSchema = Boolean(selectedTemplateId) && latestQuery.isPending;
+  const submitting = createMutation.isPending;
 
-    loadTemplates();
-  }, []);
+  const error =
+    createMutation.error?.message ||
+    latestQuery.error?.message ||
+    templatesQuery.error?.message ||
+    "";
 
-  async function handleTemplateChange(templateId) {
+  function handleTemplateChange(templateId) {
     setSelectedTemplateId(templateId);
-    setTemplateVersion(null);
-    setError("");
-    setLoadingSchema(true);
-
-    try {
-      const version = await getLatestTemplate(templateId);
-      setTemplateVersion(version);
-    } catch (err) {
-      setError(err.message || "Unable to load the template schema.");
-    } finally {
-      setLoadingSchema(false);
-    }
+    createMutation.reset(); // drop an old create error when switching templates
   }
 
+  // Rejects on failure so DynamicDocumentForm still sees the error, as before.
   async function handleCreate(payload) {
     if (!templateVersion) {
       throw new Error("Please select a template first.");
     }
 
-    setSubmitting(true);
-    setError("");
+    const document = await createMutation.mutateAsync({
+      templateVersionId: templateVersion.id,
+      payload,
+    });
 
-    try {
-      const document = await createDocument(templateVersion.id, payload);
-
-      navigate("/author/documents", {
-        state: {
-          success: `"${document.title}" was created successfully.`,
-          documentId: document.id,
-        },
-      });
-    } catch (err) {
-      setError(err.message || "Unable to create the document.");
-      throw err;
-    } finally {
-      setSubmitting(false);
-    }
+    navigate("/author/documents", {
+      state: {
+        success: `"${document.title}" was created successfully.`,
+        documentId: document.id,
+      },
+    });
   }
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">

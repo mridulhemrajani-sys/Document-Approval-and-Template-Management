@@ -4,6 +4,8 @@ import {
   getMyDocuments,
   submitDocument,
   updateDocument,
+  createDocument,
+  downloadDocument,
 } from "@/services/document";
 
 export const documentKeys = {
@@ -12,7 +14,7 @@ export const documentKeys = {
   detail: (id) => [...documentKeys.all, "detail", String(id)],
 };
 
-export function useMyDocuments() {
+export function useMyDocuments(options = {}) {
   return useQuery({
     queryKey: documentKeys.mine(),
     queryFn: async () => {
@@ -24,6 +26,7 @@ export function useMyDocuments() {
 
       return data;
     },
+    ...options,
   });
 }
 
@@ -55,4 +58,19 @@ export function useUpdateDocument(documentId) {
     mutationFn: (payload) => updateDocument(documentId, payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentKeys.all }),
   });
+}
+
+export function useCreateDocument() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ templateVersionId, payload }) => createDocument(templateVersionId, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentKeys.all }),
+  });
+}
+
+export function useDownloadDocument() {
+  return useMutation({
+    mutationFn: (documentId) => downloadDocument(documentId)
+  })
 }

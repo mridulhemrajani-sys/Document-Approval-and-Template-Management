@@ -56,11 +56,9 @@ export default function AdminTemplates() {
           </p>
         </div>
 
-        <Button asChild>
-          <Link to="/admin/templates/new">
+        <Button render={<Link to="/admin/templates/new" />}>
             <Plus className="mr-2 h-4 w-4" />
             Create Template
-          </Link>
         </Button>
       </div>
 
@@ -133,11 +131,9 @@ export default function AdminTemplates() {
               </div>
 
               {!search && (
-                <Button asChild>
-                  <Link to="/admin/templates/new">
+                <Button render={<Link to="/admin/templates/new"></Link>}>
                     <Plus className="mr-2 h-4 w-4" />
                     Create Template
-                  </Link>
                 </Button>
               )}
             </div>
@@ -183,13 +179,12 @@ export default function AdminTemplates() {
 
                       <TableCell>
                         <div className="flex justify-end">
-                          <Button variant="outline" size="sm" asChild>
-                            <Link
+                          <Button variant="outline" size="sm" render={<Link
                               to={`/admin/templates/${template.id}/versions`}
-                            >
+                            ></Link>}>
+                            
                               <History className="mr-2 h-4 w-4" />
                               Versions
-                            </Link>
                           </Button>
                         </div>
                       </TableCell>

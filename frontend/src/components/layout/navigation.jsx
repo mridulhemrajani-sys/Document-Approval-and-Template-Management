@@ -1,11 +1,11 @@
 import {
   LayoutDashboard,
   FileText,
+  FileSpreadsheet,
   FilePlus2,
   ClipboardCheck,
   Files,
   Users,
-  Settings,
   Layers3,
 } from "lucide-react";
 
@@ -50,10 +50,15 @@ export const navigationByRole = {
       icon: FilePlus2,
     },
     {
-      label: "Approved Documents",
-      path: "/author/approved",
-      icon: Files,
+      label: "Bulk Create",
+      path: "/author/bulk",
+      icon: FileSpreadsheet,
     },
+    // {
+    //   label: "Approved Documents",
+    //   path: "/author/approved",
+    //   icon: Files,
+    // },
   ],
 
   reviewer: [

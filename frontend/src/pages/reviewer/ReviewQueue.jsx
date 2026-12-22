@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+
 import { useReviewQueue } from "@/hooks/useReviews";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
 import {
   Card,
   CardContent,
@@ -19,7 +22,6 @@ const STATUS_STYLES = {
     "bg-orange-500/10 text-orange-400 border-orange-500/20",
 };
 
-// Stable reference so useMemo below doesn't recompute while data is undefined.
 const EMPTY = [];
 
 function normalizeStatus(status) {
@@ -50,6 +52,7 @@ export default function ReviewQueue() {
   const [statusFilter, setStatusFilter] = useState("all");
 
   const loading = queueQuery.isPending;
+
   const error = queueQuery.error
     ? queueQuery.error.message || "Unable to load the review queue."
     : "";
@@ -70,25 +73,24 @@ export default function ReviewQueue() {
     });
   }, [documents, search, statusFilter]);
 
-  const countStatus = (status) =>
-    documents.filter(
-      (document) => normalizeStatus(document.status) === status
-    ).length;
-
   return (
     <div className="space-y-6 p-[10px]">
+      {/* Page heading */}
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
           Review Queue
         </h1>
+
         <p className="mt-1 text-sm text-muted-foreground">
           Review documents assigned to you.
         </p>
       </div>
 
+      {/* Error */}
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
           {error}
+
           <Button
             variant="outline"
             size="sm"
@@ -101,21 +103,32 @@ export default function ReviewQueue() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard title="Total Assigned" value={documents.length} />
-        <SummaryCard title="Submitted" value={countStatus("submitted")} />
-        <SummaryCard title="In Review" value={countStatus("in_review")} />
-        <SummaryCard title="Approved" value={countStatus("approved")} />
+      {/* Summary cards */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SummaryCard
+          title="Awaiting Review"
+          value={documents.length}
+        />
+
+        <SummaryCard
+          title="Matching Results"
+          value={filteredDocuments.length}
+        />
       </div>
 
+      {/* Assigned documents */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Assigned Documents</CardTitle>
+          <CardTitle className="text-base">
+            Assigned Documents
+          </CardTitle>
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {/* Search and filters */}
           <div className="flex flex-col gap-3 sm:flex-row">
             <Input
+              aria-label="Search documents by title or ID"
               placeholder="Search by title or document ID..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -123,16 +136,13 @@ export default function ReviewQueue() {
             />
 
             <select
+              aria-label="Filter documents by status"
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="all">All statuses</option>
-              <option value="submitted">Submitted</option>
               <option value="in_review">In Review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="changes_requested">Changes Requested</option>
             </select>
 
             <Button
@@ -140,10 +150,13 @@ export default function ReviewQueue() {
               onClick={() => queueQuery.refetch()}
               disabled={queueQuery.isFetching}
             >
-              {queueQuery.isFetching && !loading ? "Refreshing..." : "Refresh"}
+              {queueQuery.isFetching && !loading
+                ? "Refreshing..."
+                : "Refresh"}
             </Button>
           </div>
 
+          {/* Loading */}
           {loading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               Loading review queue...
@@ -151,8 +164,11 @@ export default function ReviewQueue() {
           ) : filteredDocuments.length === 0 ? (
             <div className="py-10 text-center">
               <p className="font-medium">No documents found</p>
+
               <p className="mt-1 text-sm text-muted-foreground">
-                Try changing your search or status filter.
+                {documents.length === 0
+                  ? "You currently have no documents awaiting review."
+                  : "Try changing your search or status filter."}
               </p>
             </div>
           ) : (
@@ -160,10 +176,22 @@ export default function ReviewQueue() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b text-muted-foreground">
-                    <th className="px-3 py-3 font-medium">Document</th>
-                    <th className="px-3 py-3 font-medium">Document ID</th>
-                    <th className="px-3 py-3 font-medium">Author ID</th>
-                    <th className="px-3 py-3 font-medium">Status</th>
+                    <th className="px-3 py-3 font-medium">
+                      Document
+                    </th>
+
+                    <th className="px-3 py-3 font-medium">
+                      Document ID
+                    </th>
+
+                    <th className="px-3 py-3 font-medium">
+                      Author ID
+                    </th>
+
+                    <th className="px-3 py-3 font-medium">
+                      Status
+                    </th>
+
                     <th className="px-3 py-3 text-right font-medium">
                       Action
                     </th>
@@ -179,20 +207,30 @@ export default function ReviewQueue() {
                       <td className="px-3 py-4 font-medium">
                         {document.title}
                       </td>
+
                       <td className="px-3 py-4 text-muted-foreground">
                         #{document.id}
                       </td>
+
                       <td className="px-3 py-4 text-muted-foreground">
                         {document.author_id}
                       </td>
+
                       <td className="px-3 py-4">
                         <StatusBadge status={document.status} />
                       </td>
+
                       <td className="px-3 py-4 text-right">
-                        <Button asChild size="sm" variant="outline">
-                          <Link to={`/reviewer/queue/${document.id}`}>
-                            Review Document
-                          </Link>
+                        <Button
+                          render={
+                            <Link
+                              to={`/reviewer/queue/${document.id}`}
+                            />
+                          }
+                          size="sm"
+                          variant="outline"
+                        >
+                          Review Document
                         </Button>
                       </td>
                     </tr>

@@ -23,7 +23,7 @@ export default function Login() {
   })
   const navigate = useNavigate()
   const location = useLocation()
-  const {refreshUser} = useAuth()
+  const {refreshUser, logout} = useAuth()
 
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -57,7 +57,8 @@ export default function Login() {
       const destination = destinations[role];
 
       if (!destination) {
-        localStorage.removeItem("access_token");
+        // localStorage.removeItem("access_token");
+        await logout()
         throw new Error("Your account has an unsupported role.");
       }
 

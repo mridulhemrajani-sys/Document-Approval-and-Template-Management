@@ -1,0 +1,22 @@
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: docgen-rustfs
+    restart: unless-stopped
+    # Published on localhost only, so nothing else on the network can reach it
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      # A named volume needs no permission setup (the container runs as UID 10001)
+      - rustfs-data:/data
+    command: /data
+
+volumes:
+  rustfs-data:
