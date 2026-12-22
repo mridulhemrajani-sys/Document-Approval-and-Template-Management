@@ -1,9 +1,9 @@
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, FileText, Pencil, RefreshCw } from "lucide-react";
+import { ArrowLeft, FileText, Pencil, RefreshCw, Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useDocument } from "@/hooks/useDocuments";
+import { useDocument, useDownloadDocument } from "@/hooks/useDocuments";
 
 const STATUS_STYLES = {
   draft: "border-slate-500/30 bg-slate-500/10 text-slate-300",
@@ -46,11 +46,33 @@ export default function DocumentDetails() {
   const navigate = useNavigate();
 
   const documentQuery = useDocument(documentId);
+  const downloadMutation = useDownloadDocument();
   const document = documentQuery.data ?? null;
   const loading = documentQuery.isPending;
   const error = documentQuery.error
     ? documentQuery.error.message || "Unable to load this document."
     : "";
+
+  async function handleDownload() {
+    try {
+      const blob = await downloadMutation.mutateAsync(document.id);
+      const url = window.URL.createObjectURL(blob);
+      
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = `${document.title}.docx`;
+      window.document.body.appendChild(link);
+      link.click();
+      
+      // Clean up memory
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error(error.message);
+      // Show a toast or error state to the user
+    }
+  }
+
 
   if (loading) {
     return (
@@ -119,14 +141,34 @@ export default function DocumentDetails() {
           </div>
         </div>
 
-        {canEdit && (
-          <Button
-            onClick={() => navigate(`/author/documents/${document.id}/edit`)}
-          >
-            <Pencil className="mr-2 size-4" />
-            Edit Document
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {document.generated_file_path && (
+            <Button
+              variant="outline"
+              onClick={handleDownload}
+              disabled={downloadMutation.isPending}
+            >
+              {downloadMutation.isPending ? (
+                <RefreshCw className="mr-2 size-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 size-4" />
+              )}
+
+              {downloadMutation.isPending
+                ? "Downloading..."
+                : "Download DOCX"}
+            </Button>
+          )}
+
+          {canEdit && (
+            <Button
+              onClick={() => navigate(`/author/documents/${document.id}/edit`)}
+            >
+              <Pencil className="mr-2 size-4" />
+              Edit Document
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -148,6 +190,14 @@ export default function DocumentDetails() {
         <CardHeader>
           <CardTitle className="text-lg">Document Content</CardTitle>
         </CardHeader>
+        {downloadMutation.error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {downloadMutation.error.message || "Unable to download document."}
+          </div>
+        )}
         <CardContent>
           {Object.keys(fields).length === 0 ? (
             <p className="text-sm text-muted-foreground">

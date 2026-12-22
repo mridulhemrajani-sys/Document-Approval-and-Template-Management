@@ -6,10 +6,13 @@ import RoleRedirect from "./components/layout/RoleRedirect";
 
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
+// import Dashboard from "./pages/Dashboard";
 import RoleDashboard from "./pages/RoleDashboard";
 import AppLayout from "./components/layout/AppLayout";
 import CreateDocument from "./pages/author/CreateDocument";
+import BulkBatches from "./pages/author/BulkBatches";
+import BulkCreate from "./pages/author/BulkCreate";
+import BulkBatchDetails from "./pages/author/BulkBatchDetails";
 import MyDocuments from "./pages/author/MyDocuments";
 import DocumentDetails from "./pages/author/DocumentDetails";
 import EditDocument from "./pages/author/EditDocument";
@@ -51,6 +54,9 @@ function App() {
               <Route element={<ProtectedRoute allowedRoles={["author"]} />}>
                 <Route path="/author" element={<RoleDashboard />} />
                 <Route path="/author/create" element={<CreateDocument/>}/>
+                <Route path="/author/bulk" element={<BulkBatches />}/>
+                <Route path="/author/bulk/new" element={<BulkCreate />}/>
+                <Route path="/author/bulk/:batchId" element={<BulkBatchDetails />}/>
                 <Route path = "/author/documents" element={<MyDocuments/>}/>
                 <Route path = "/author/documents/:documentId" element={<DocumentDetails />}/>
                 <Route path = "/author/documents/:documentId/edit" element={<EditDocument />}/>

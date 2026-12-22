@@ -19,6 +19,9 @@ class UserRole(str, Enum):
     AUTHOR = "author"
     REVIEWER = "reviewer"
 
-
+class UserResponse(BaseModel):
+    name : str
+    email : EmailStr
+    requested_role : UserRoles
 
 

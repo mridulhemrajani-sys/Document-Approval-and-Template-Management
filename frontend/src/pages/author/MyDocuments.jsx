@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Send,
   Pencil,
+  FileSpreadsheet,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -223,6 +224,13 @@ export default function MyDocuments() {
               }`}
             />
             Refresh
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => navigate("/author/bulk")}
+          >
+            <FileSpreadsheet className="mr-2 size-4" />
+            Bulk Create
           </Button>
           <Button onClick={() => navigate("/author/create")}>
             <Plus className="mr-2 size-4" />

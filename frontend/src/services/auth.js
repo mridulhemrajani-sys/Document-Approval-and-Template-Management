@@ -10,6 +10,7 @@ export default async function login(email, password){
 
         const response = await fetch (`${BASE_URL}/login`, {
             method:'POST',
+            credentials:"include",
             headers: {
                 "Content-Type": "application/x-www-form-urlencoded"
             },
@@ -22,7 +23,7 @@ export default async function login(email, password){
             throw new Error(data.detail|| "Login Failed")
         }
 
-        localStorage.setItem("access_token",data.access_token)
+        // localStorage.setItem("access_token",data.access_token)
 
         // const data = await response.json();
         // console.log(data)

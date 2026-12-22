@@ -9,7 +9,7 @@ from security.hash_password import create_hash_password
 
 class UserService:
     @staticmethod
-    def get_user(db : Session):
+    def get_user(id : int, db : Session):
         db_user = db.query(models.User).filter(models.User.id==id).first()
         if db_user is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")

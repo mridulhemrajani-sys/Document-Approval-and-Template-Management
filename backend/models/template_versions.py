@@ -9,6 +9,8 @@ class TemplateVersions(base):
     template_id = Column(Integer, ForeignKey("templates.id"), nullable=False)
     version = Column(Integer, nullable=False)
     fields_schema = Column(JSONB, server_default=text(" ' {} '"))
+    file_path = Column(String, nullable=False)
+    original_filename = Column(String, nullable=False)
     change_reason = Column(String, nullable=True)
     created_at = Column(Date, nullable=False, default=datetime.now)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

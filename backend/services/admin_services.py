@@ -23,9 +23,9 @@ class AdminService:
 
     @staticmethod
     def assign(db : Session, payload : AssignReviewer, id : int):
-        document = db.query(models.Documents).filter(models.Documents.id == id).first()
+        document = db.query(models.Documents).filter(models.Documents.id == id, models.Documents.status==StatusEnums.SUBMITTED).first()
         if document is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Document not found.") 
         document.reviewer_id = payload.reviewer_id
         document.status = StatusEnums.IN_REVIEW
         db.commit()

@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useReviewDocument, useReviewDecision } from "@/hooks/useReviews";
+
+import {
+  useReviewDocument,
+  useReviewDecision,
+  useDownloadReviewDocument,
+} from "@/hooks/useReviews";
+
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+
 import {
   Card,
   CardContent,
@@ -35,7 +43,8 @@ function StatusBadge({ status }) {
   return (
     <span
       className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium capitalize ${
-        styles[normalized] ?? "border-border bg-muted text-muted-foreground"
+        styles[normalized] ??
+        "border-border bg-muted text-muted-foreground"
       }`}
     >
       {formatLabel(normalized || "unknown")}
@@ -68,21 +77,42 @@ export default function ReviewDocument() {
 
   const documentQuery = useReviewDocument(documentId);
   const decisionMutation = useReviewDecision();
+  const downloadMutation = useDownloadReviewDocument();
 
-  const document = documentQuery.data ?? null;
+  const docData = documentQuery.data ?? null;
+
   const loading = documentQuery.isPending;
   const actionLoading = decisionMutation.isPending;
+  const downloading = downloadMutation.isPending;
 
+  const [comment, setComment] = useState("");
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
 
   const loadError = documentQuery.error
     ? documentQuery.error.message || "Unable to load this document."
     : "";
-  const error = actionError || loadError;
+
+  const downloadError = downloadMutation.error
+    ? downloadMutation.error.message || "Unable to download this document."
+    : "";
+
+  const error = actionError || loadError || downloadError;
 
   function handleAction(decision, successMessage) {
     if (actionLoading) return;
+
+    const trimmedComment = comment.trim();
+
+    if (
+      ["request_changes", "reject"].includes(decision) &&
+      !trimmedComment
+    ) {
+      setActionError(
+        "Please provide a comment before requesting changes or rejecting the document."
+      );
+      return;
+    }
 
     const confirmed = window.confirm(
       `Are you sure you want to ${successMessage.toLowerCase()}?`
@@ -94,13 +124,56 @@ export default function ReviewDocument() {
     setSuccess("");
 
     decisionMutation.mutate(
-      { decision, id: Number(documentId) },
       {
-        onSuccess: () => setSuccess(successMessage),
-        onError: (err) =>
-          setActionError(err.message || "The review action failed."),
+        decision,
+        id: Number(documentId),
+        comment: trimmedComment || null,
+      },
+      {
+        onSuccess: () => {
+          setSuccess(successMessage);
+          setComment("");
+        },
+        onError: (err) => {
+          setActionError(
+            err.message || "The review action failed."
+          );
+        },
       }
     );
+  }
+
+  async function handleDownload() {
+    if (downloading) return;
+
+    setActionError("");
+    setSuccess("");
+
+    try {
+      const blob = await downloadMutation.mutateAsync(
+        Number(documentId)
+      );
+
+      const url = window.URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+
+      const safeTitle = (docData.title || "document")
+        .replace(/[<>:"/\\|?*]/g, "_")
+        .trim();
+
+      link.href = url;
+      link.download = `${safeTitle || "document"}.docx`;
+
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(
+        err.message || "Failed to download document."
+      );
+    }
   }
 
   if (loading) {
@@ -111,10 +184,11 @@ export default function ReviewDocument() {
     );
   }
 
-  if (error && !document) {
+  if (loadError && !docData) {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-red-400">{error}</p>
+        <p className="text-sm text-red-400">{loadError}</p>
+
         <Button
           variant="outline"
           onClick={() => documentQuery.refetch()}
@@ -122,40 +196,51 @@ export default function ReviewDocument() {
         >
           Try Again
         </Button>
-        <Button variant="ghost" asChild>
-          <Link to="/reviewer/queue">Back to queue</Link>
+
+        <Button
+          variant="ghost"
+          render={<Link to="/reviewer/queue" />}
+        >
+          Back to queue
         </Button>
       </div>
     );
   }
 
-  if (!document) return null;
+  if (!docData) return null;
 
-  const status = normalizeStatus(document.status);
-  const canReview = ["submitted", "in_review"].includes(status);
-  const fields = document.fields ?? {};
+  const status = normalizeStatus(docData.status);
+  const canReview = status === "in_review";
+  const fields = docData.fields ?? {};
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      {/* Page heading */}
       <div>
-        <Button variant="ghost" asChild className="mb-3 -ml-3">
-          <Link to="/reviewer/queue">← Back to review queue</Link>
+        <Button
+          variant="ghost"
+          render={<Link to="/reviewer/queue" />}
+          className="mb-3 -ml-3"
+        >
+          ← Back to review queue
         </Button>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">
-              {document.title}
+              {docData.title}
             </h1>
+
             <p className="mt-1 text-sm text-muted-foreground">
-              Document #{document.id}
+              Document #{docData.id}
             </p>
           </div>
 
-          <StatusBadge status={document.status} />
+          <StatusBadge status={docData.status} />
         </div>
       </div>
 
+      {/* Feedback messages */}
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
           {error}
@@ -168,24 +253,72 @@ export default function ReviewDocument() {
         </div>
       )}
 
+      {/* Document information */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Document Information</CardTitle>
+          <CardTitle className="text-base">
+            Document Information
+          </CardTitle>
         </CardHeader>
+
         <CardContent className="grid gap-5 sm:grid-cols-2">
-          <Metadata label="Document ID" value={document.id} />
-          <Metadata label="Author ID" value={document.author_id} />
+          <Metadata label="Document ID" value={docData.id} />
+          <Metadata label="Author ID" value={docData.author_id} />
+
           <Metadata
             label="Template Version ID"
-            value={document.template_version_id}
+            value={docData.template_version_id}
           />
-          <Metadata label="Status" value={formatLabel(status)} />
+
+          <Metadata
+            label="Status"
+            value={formatLabel(status)}
+          />
         </CardContent>
       </Card>
 
+      {/* Download document */}
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-medium">Generated Document</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Download the completed Word document to review its formatting and content.
+            </p>
+          </div>
+
+          <Button
+            variant="outline"
+            onClick={handleDownload}
+            disabled={downloading}
+          >
+            {downloading ? "Downloading..." : "Download DOCX"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Previous reviewer feedback */}
+      {docData.reviewer_comment && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Previous Reviewer Feedback
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent>
+            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+              {docData.reviewer_comment}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+      {/* Document fields */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Document Content</CardTitle>
+          <CardTitle className="text-base">
+            Document Content
+          </CardTitle>
         </CardHeader>
 
         <CardContent>
@@ -203,6 +336,7 @@ export default function ReviewDocument() {
                   <p className="text-sm font-medium text-muted-foreground">
                     {formatLabel(key)}
                   </p>
+
                   <div className="min-w-0 whitespace-pre-wrap break-words text-sm">
                     {typeof value === "object" &&
                     value !== null &&
@@ -221,44 +355,77 @@ export default function ReviewDocument() {
         </CardContent>
       </Card>
 
+      {/* Review decision */}
       {canReview ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Review Decision</CardTitle>
+            <CardTitle className="text-base">
+              Review Decision
+            </CardTitle>
           </CardHeader>
 
-          <CardContent className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Button
-              disabled={actionLoading}
-              onClick={() =>
-                handleAction("approve", "Document approved successfully.")
-              }
-            >
-              {actionLoading ? "Processing..." : "Approve"}
-            </Button>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label
+                htmlFor="reviewer-comment"
+                className="text-sm font-medium"
+              >
+                Reviewer Comments
+              </label>
 
-            <Button
-              variant="outline"
-              disabled={actionLoading}
-              onClick={() =>
-                handleAction(
-                  "request_changes",
-                  "Changes requested successfully."
-                )
-              }
-            >
-              Request Changes
-            </Button>
+              <Textarea
+                id="reviewer-comment"
+                placeholder="Enter your feedback for the author..."
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                rows={4}
+                disabled={actionLoading}
+              />
 
-            <Button
-              variant="destructive"
-              disabled={actionLoading}
-              onClick={() =>
-                handleAction("reject", "Document rejected successfully.")
-              }
-            >
-              Reject
-            </Button>
+              <p className="text-xs text-muted-foreground">
+                Required when requesting changes or rejecting. Optional when approving.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Button
+                disabled={actionLoading}
+                onClick={() =>
+                  handleAction(
+                    "approve",
+                    "Document approved successfully."
+                  )
+                }
+              >
+                {actionLoading ? "Processing..." : "Approve"}
+              </Button>
+
+              <Button
+                variant="outline"
+                disabled={actionLoading}
+                onClick={() =>
+                  handleAction(
+                    "request_changes",
+                    "Changes requested successfully."
+                  )
+                }
+              >
+                Request Changes
+              </Button>
+
+              <Button
+                variant="destructive"
+                disabled={actionLoading}
+                onClick={() =>
+                  handleAction(
+                    "reject",
+                    "Document rejected successfully."
+                  )
+                }
+              >
+                Reject
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : (
@@ -274,7 +441,9 @@ function Metadata({ label, value }) {
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 break-words text-sm font-medium">{value ?? "—"}</p>
+      <p className="mt-1 break-words text-sm font-medium">
+        {value ?? "—"}
+      </p>
     </div>
   );
 }

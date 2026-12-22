@@ -52,11 +52,10 @@ export default function TemplateVersions() {
   return (
     <div className="space-y-6">
       <div>
-        <Button variant="ghost" size="sm" asChild className="mb-3 -ml-3">
-          <Link to="/admin/templates">
+        <Button variant="ghost" size="sm" render={<Link to="/admin/templates"/>} className="mb-3 -ml-3">
+          
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to Templates
-          </Link>
         </Button>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -75,11 +74,10 @@ export default function TemplateVersions() {
             </p>
           </div>
 
-          <Button asChild disabled={!template}>
-            <Link to={`/admin/templates/${templateId}/versions/new`}>
+          <Button render={<Link to={`/admin/templates/${templateId}/versions/new`}/>} disabled={!template}>
+            
               <Plus className="mr-2 h-4 w-4" />
               Create Version
-            </Link>
           </Button>
         </div>
       </div>
@@ -93,8 +91,8 @@ export default function TemplateVersions() {
         <Card>
           <CardContent className="space-y-3 py-8 text-center">
             <p className="text-sm text-destructive">{error}</p>
-            <Button variant="outline" asChild>
-              <Link to="/admin/templates">Return to Templates</Link>
+            <Button variant="outline" render={<Link to="/admin/templates">Return to Templates</Link>}>
+              
             </Button>
           </CardContent>
         </Card>
@@ -189,14 +187,13 @@ export default function TemplateVersions() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                asChild
-                              >
-                                <Link
+                                render={<Link
                                   to={`/admin/templates/${templateId}/versions/${version.id}`}
-                                >
+                                />}
+                              >
+                                
                                   <Eye className="mr-2 h-4 w-4" />
                                   View
-                                </Link>
                               </Button>
                             </div>
                           </TableCell>

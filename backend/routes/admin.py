@@ -7,36 +7,36 @@ from security.role_check import RoleChecker
 from schemas.documents import DocumentsResponse 
 from schemas.admin import AssignReviewer, ApproveUserRequest
 from schemas.users import CurrentUserResponse, PendingUserResponse
-from app import app
+# from app import app
 from services.admin_services import AdminService
 from typing import List
 
-
+#
 admin_router = APIRouter(tags=['Admin'])
 
-@app.get("/documents/submitted", response_model=list[DocumentsResponse])
+@admin_router.get("/documents/submitted", response_model=list[DocumentsResponse])
 def get_submitted_documents(db : Session = Depends(get_db), 
                             current_user : models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     return AdminService.document_submitted(db)
 
-@app.patch("/documents/assign/{id}")
+@admin_router.patch("/documents/assign/{id}")
 def assign_reviewer(id : int, payload : AssignReviewer, db : Session = Depends(get_db), 
                     current_user : models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     AdminService.check_role_for_assign(db, payload)
     return AdminService.assign(db, payload, id)
     
-@app.get("/reviewers", response_model=List[CurrentUserResponse])
+@admin_router.get("/reviewers", response_model=List[CurrentUserResponse])
 def get_reviewers(db : Session = Depends(get_db), current_user : models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     reviewers = db.query(models.User).filter(models.User.role==UserRoles.REVIEWER).all()
     return reviewers
 
-@app.get("/users/pending", response_model=List[PendingUserResponse])
+@admin_router.get("/users/pending", response_model=List[PendingUserResponse])
 def get_pending_users(db : Session = Depends(get_db), current_user : models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     users = db.query(models.User).filter(models.User.status==UserStatus.PENDING).all()
     return users
 
 
-@app.patch("/users/approve/{id}")
+@admin_router.patch("/users/approve/{id}")
 def approve_user_account(id: int, data: ApproveUserRequest, db: Session = Depends(get_db),current_user: models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     db_user = (db.query(models.User).filter(models.User.id == id,models.User.status == UserStatus.PENDING).first())
 
@@ -54,7 +54,7 @@ def approve_user_account(id: int, data: ApproveUserRequest, db: Session = Depend
 
     return db_user
 
-@app.patch("/users/reject/{id}")
+@admin_router.patch("/users/reject/{id}")
 def reject_user_account(id:int, db : Session = Depends(get_db), current_user : models.User = Depends(RoleChecker([UserRoles.ADMIN]))):
     db_user = db.query(models.User).filter(models.User.id==id, models.User.status==UserStatus.PENDING).first()
     if db_user is None:

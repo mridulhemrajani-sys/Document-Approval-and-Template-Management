@@ -1,6 +1,6 @@
 from db.base import base
 from sqlalchemy import Column, Integer, String, Date, Enum
-from datetime import datetime
+from datetime import datetime, date
 import enum
 
 class UserRoles(enum.Enum):
@@ -22,5 +22,5 @@ class User(base):
     role = Column(Enum(UserRoles), nullable=True)
     requested_role = Column(Enum(UserRoles), nullable=True)
     status = Column(Enum(UserStatus), default=UserStatus.PENDING, nullable=False)
-    created_at = Column(Date, nullable=False, default=datetime.now())
+    created_at = Column(Date, nullable=False, default=date.today)
 

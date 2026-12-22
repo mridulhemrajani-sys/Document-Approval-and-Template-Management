@@ -16,10 +16,10 @@ export function getTemplateVersions(templateId) {
   return apiRequest(`/template/versions/${templateId}`);
 }
 
-export function createTemplate(payload) {
+export function createTemplate(formData) {
   return apiRequest("/templates", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: formData,
   });
 }
 
@@ -29,9 +29,16 @@ export function archiveTemplate(templateId) {
   });
 }
 
-export function createTemplateVersion(templateId, payload) {
+export function createTemplateVersion(templateId, formData) {
   return apiRequest(`/template/${templateId}`, {
     method: "POST",
+    body: formData,
+  });
+}
+
+export function updateTemplateFields(versionId, payload){
+  return apiRequest(`/template/version/${versionId}/fields`, {
+    method: "PATCH",
     body: JSON.stringify(payload),
   });
 }

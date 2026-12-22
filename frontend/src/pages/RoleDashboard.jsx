@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+// import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { getTemplates } from "@/services/templates";
-import { getMyDocuments } from "@/services/document";
-import {
-  getSubmittedDocuments,
-  getReviewers,
-} from "@/services/admin";
-import { getReviewQueue } from "@/services/reviews";
+// import { getTemplates } from "@/services/templates";
+// import { getMyDocuments } from "@/services/document";
+import { useTemplates } from "@/hooks/useTemplates";
+import { useMyDocuments } from "@/hooks/useDocuments";
+import { useReviewQueue } from "@/hooks/useReviews";
+import { useSubmittedDocuments, useReviewers } from "@/hooks/useAdminDocuments";
+// import {
+//   getSubmittedDocuments,
+//   getReviewers,
+// } from "@/services/admin";
+// import { getReviewQueue } from "@/services/reviews";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +31,6 @@ import {
   LayoutTemplate,
   ArrowRight,
   Clock,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   RefreshCw,
@@ -119,13 +122,11 @@ function DocumentList({ documents, emptyMessage, linkTo }) {
                 {status.replaceAll("_", " ")}
               </Badge>
 
-              <Button variant="ghost" size="icon" asChild>
-                <Link
+              <Button variant="ghost" size="icon" render={<Link
                   to={linkTo(document)}
                   aria-label={`Open ${document.title}`}
-                >
+                ></Link>}>
                   <ArrowRight className="h-4 w-4" />
-                </Link>
               </Button>
             </div>
           </div>
@@ -139,90 +140,40 @@ export default function RoleDashboard() {
   const { user } = useAuth();
   const role = String(user?.role ?? "").toLowerCase();
 
-  const [data, setData] = useState({
-    documents: [],
-    templates: [],
-    reviewers: [],
-    submitted: [],
-  });
+  const isAdmin = role === "admin";
+  const isAuthor = role === "author";
+  const isReviewer = role === "reviewer";
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // Hooks can't be called conditionally, so each role only enables its own queries.
+  const templatesQuery = useTemplates({ enabled: isAdmin });
+  const submittedQuery = useSubmittedDocuments({ enabled: isAdmin });
+  const reviewersQuery = useReviewers({ enabled: isAdmin });
+  const myDocumentsQuery = useMyDocuments({ enabled: isAuthor });
+  const reviewQueueQuery = useReviewQueue({ enabled: isReviewer });
 
-  async function loadDashboard() {
-    setLoading(true);
-    setError("");
+  const activeQueries = isAdmin
+    ? [templatesQuery, submittedQuery, reviewersQuery]
+    : isAuthor
+      ? [myDocumentsQuery]
+      : isReviewer
+        ? [reviewQueueQuery]
+        : [];
 
-    try {
-      let results;
+  // A disabled query reports isPending too, so only look at the active ones.
+  const loading = activeQueries.some((query) => query.isPending);
+  const failed = activeQueries.find((query) => query.isError);
+  const error = failed ? failed.error?.message || "Unable to load dashboard information." : "";
 
-      if (role === "admin") {
-        results = await Promise.all([
-          getTemplates(),
-          getSubmittedDocuments(),
-          getReviewers(),
-        ]);
+  const loadDashboard = () => Promise.all(activeQueries.map((query) => query.refetch()));
 
-        setData({
-          templates: results[0],
-          submitted: results[1],
-          reviewers: results[2],
-          documents: [],
-        });
-      } else if (role === "author") {
-        const documents = await getMyDocuments();
-
-        setData({
-          documents,
-          templates: [],
-          reviewers: [],
-          submitted: [],
-        });
-      } else if (role === "reviewer") {
-        const documents = await getReviewQueue();
-
-        setData({
-          documents,
-          templates: [],
-          reviewers: [],
-          submitted: [],
-        });
-      } else {
-        setError("Your account does not have a supported dashboard role.");
-      }
-    } catch (err) {
-      setError(err.message || "Unable to load dashboard information.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (role) {
-      loadDashboard();
-    }
-  }, [role]);
-
-  const documents = Array.isArray(data.documents)
-    ? data.documents
-    : [];
-
-  const templates = Array.isArray(data.templates)
-    ? data.templates
-    : [];
-
-  const reviewers = Array.isArray(data.reviewers)
-    ? data.reviewers
-    : [];
-
-  const submitted = Array.isArray(data.submitted)
-    ? data.submitted
-    : [];
+  const templates = templatesQuery.data ?? [];
+  const submitted = submittedQuery.data ?? [];
+  const reviewers = reviewersQuery.data ?? [];
+  const documents = (isAuthor ? myDocumentsQuery.data : isReviewer ? reviewQueueQuery.data : null) ?? [];
 
   const countStatus = (status) =>
-    documents.filter(
-      (document) => normalizeStatus(document.status) === status
-    ).length;
+    documents.filter((document) => normalizeStatus(document.status) === status).length;
+
 
   const roleConfig = {
     admin: {
@@ -377,8 +328,8 @@ export default function RoleDashboard() {
                       <LayoutTemplate className="h-5 w-5 text-muted-foreground" />
                       <span>Manage document templates</span>
                     </div>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link to="/admin/templates">Open</Link>
+                    <Button variant="outline" size="sm" render={<Link to="/admin/templates">Open</Link>}>
+                      
                     </Button>
                   </div>
 
@@ -387,8 +338,8 @@ export default function RoleDashboard() {
                       <ClipboardCheck className="h-5 w-5 text-muted-foreground" />
                       <span>Documents awaiting assignment</span>
                     </div>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link to="/admin/documents">Open</Link>
+                    <Button variant="outline" size="sm" render={<Link to="/admin/documents">Open</Link>}>
+                      
                     </Button>
                   </div>
                 </CardContent>
@@ -478,8 +429,8 @@ export default function RoleDashboard() {
                     </CardDescription>
                   </div>
 
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to="/author/documents">View All</Link>
+                  <Button variant="outline" size="sm" render={<Link to="/author/documents">View All</Link>}>
+                    
                   </Button>
                 </CardHeader>
 
@@ -551,8 +502,8 @@ export default function RoleDashboard() {
                     </CardDescription>
                   </div>
 
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to="/reviewer/queue">View All</Link>
+                  <Button variant="outline" size="sm" render={<Link to="/reviewer/queue">View All</Link>}>
+                    
                   </Button>
                 </CardHeader>
 
